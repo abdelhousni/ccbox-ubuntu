@@ -1,0 +1,164 @@
+#!/bin/bash
+# ccbox-bwrap — run Claude Code on the host inside a bubblewrap sandbox.
+#
+# Lightweight alternative to the Podman container (see ./ccbox): no image to
+# pull or build, mirrors the host toolchain, starts instantly. Adapted from
+# https://blog.senko.net/sandboxing-ai-agents-in-linux
+#
+# Isolation model:
+#   read-only : /usr, selected /etc entries, shell/git config, ~/.local
+#   read-write: ~/.claude (session data), ~/.cache, the current directory
+#   ephemeral : ~/.claude.json — injected via file descriptor, so writes
+#               inside the sandbox never reach the host file
+#   namespaces: mount + UTS (network is shared — Claude needs it)
+#
+# Because the sandbox is the safety boundary, claude runs with
+# --dangerously-skip-permissions by default (disable with --no-skip-permissions).
+#
+# NOT sandboxed: network access (use ./ccbox --with-firewall for that),
+# ~/.claude contents (credentials are readable), and the project directory.
+
+set -e
+
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+NC='\033[0m'
+
+YELLOW='\033[1;33m'
+
+log_info()  { echo -e "${GREEN}[INFO]${NC} $1"; }
+log_warn()  { echo -e "${YELLOW}[WARN]${NC} $1" >&2; }
+log_error() { echo -e "${RED}[ERROR]${NC} $1" >&2; }
+
+SKIP_PERMISSIONS=true
+NO_GITHUB=false
+EXTRA_ARGS=()
+
+while [[ $# -gt 0 ]]; do
+    case $1 in
+        --no-skip-permissions)
+            SKIP_PERMISSIONS=false
+            shift
+            ;;
+        --no-github)
+            NO_GITHUB=true
+            shift
+            ;;
+        --)
+            shift
+            EXTRA_ARGS=("$@")
+            break
+            ;;
+        -h|--help)
+            echo "Usage: $(basename "$0") [OPTIONS] [-- CLAUDE_ARGS...]"
+            echo ""
+            echo "Run Claude Code on the host inside a bubblewrap sandbox."
+            echo "The current directory is the only writable project path."
+            echo ""
+            echo "Options:"
+            echo "  --no-skip-permissions   Keep Claude's permission prompts"
+            echo "                          (default: --dangerously-skip-permissions,"
+            echo "                          the sandbox is the safety boundary)"
+            echo "  --no-github             Do not inject a GitHub token"
+            echo "  -h, --help              Show this help message"
+            echo ""
+            echo "Examples:"
+            echo "  $(basename "$0")                   # Sandbox claude in \$PWD"
+            echo "  $(basename "$0") -- --version      # Pass args to claude"
+            exit 0
+            ;;
+        *)
+            EXTRA_ARGS+=("$1")
+            shift
+            ;;
+    esac
+done
+
+if ! command -v bwrap &> /dev/null; then
+    log_error "bubblewrap (bwrap) is not installed"
+    log_error "Install it with: sudo apt install bubblewrap"
+    exit 1
+fi
+
+if ! command -v claude &> /dev/null; then
+    log_error "claude is not installed on the host"
+    log_error "Install it with: curl -fsSL https://claude.ai/install.sh | bash"
+    exit 1
+fi
+
+# GitHub token injection (same model as ./ccbox: env var, no files mounted).
+# bwrap passes the environment through, so exporting here is enough.
+if ! $NO_GITHUB && [[ -z "$GH_TOKEN" ]] && command -v gh &> /dev/null; then
+    if GH_TOKEN_VALUE=$(gh auth token 2>/dev/null) && [[ -n "$GH_TOKEN_VALUE" ]]; then
+        export GH_TOKEN="$GH_TOKEN_VALUE"
+        export GITHUB_TOKEN="$GH_TOKEN_VALUE"
+    fi
+fi
+
+# Ensure the paths we bind exist so bwrap doesn't fail on a fresh setup
+mkdir -p "$HOME/.claude" "$HOME/.cache"
+[[ -f "$HOME/.claude.json" ]] || echo '{}' > "$HOME/.claude.json"
+
+CLAUDE_ARGS=()
+if $SKIP_PERMISSIONS; then
+    CLAUDE_ARGS+=(--dangerously-skip-permissions)
+fi
+CLAUDE_ARGS+=("${EXTRA_ARGS[@]}")
+
+# UTS namespace + hostname is not permitted in some environments (e.g. nested
+# inside a container); probe once and degrade gracefully instead of failing.
+UTS_ARGS=(--hostname ccbox-bwrap --unshare-uts)
+if ! bwrap "${UTS_ARGS[@]}" --ro-bind / / /bin/true 2>/dev/null; then
+    UTS_ARGS=()
+    log_warn "UTS namespace not permitted here; keeping host hostname"
+fi
+
+log_info "Sandboxing claude in: $PWD"
+log_info "Permission prompts: $(if $SKIP_PERMISSIONS; then echo 'skipped (sandboxed)'; else echo 'enabled'; fi)"
+log_info "Config (~/.claude.json): ephemeral"
+
+# Ephemeral ~/.claude.json: hand the current contents to bwrap on fd 3;
+# --file materializes a copy inside the sandbox, the host file is untouched.
+exec 3< "$HOME/.claude.json"
+
+# --ro-bind-try skips sources that don't exist on this host.
+# /bin, /lib, ... are --symlink'd into /usr (merged-usr layout).
+exec bwrap \
+    --die-with-parent \
+    --tmpfs /tmp \
+    --dev /dev \
+    --proc /proc \
+    "${UTS_ARGS[@]}" \
+    --ro-bind /usr /usr \
+    --symlink usr/bin /bin \
+    --symlink usr/sbin /sbin \
+    --symlink usr/lib /lib \
+    --symlink usr/lib64 /lib64 \
+    --ro-bind-try /opt /opt \
+    --ro-bind-try /etc/alternatives /etc/alternatives \
+    --ro-bind-try /etc/resolv.conf /etc/resolv.conf \
+    --ro-bind-try /etc/hosts /etc/hosts \
+    --ro-bind-try /etc/nsswitch.conf /etc/nsswitch.conf \
+    --ro-bind-try /etc/passwd /etc/passwd \
+    --ro-bind-try /etc/group /etc/group \
+    --ro-bind-try /etc/ssl /etc/ssl \
+    --ro-bind-try /etc/ca-certificates /etc/ca-certificates \
+    --ro-bind-try /etc/ld.so.cache /etc/ld.so.cache \
+    --ro-bind-try /etc/ld.so.conf /etc/ld.so.conf \
+    --ro-bind-try /etc/ld.so.conf.d /etc/ld.so.conf.d \
+    --ro-bind-try /etc/localtime /etc/localtime \
+    --ro-bind-try /etc/profile.d /etc/profile.d \
+    --ro-bind-try /etc/bash_completion.d /etc/bash_completion.d \
+    --ro-bind-try "$HOME/.bashrc" "$HOME/.bashrc" \
+    --ro-bind-try "$HOME/.profile" "$HOME/.profile" \
+    --ro-bind-try "$HOME/.bash_aliases" "$HOME/.bash_aliases" \
+    --ro-bind-try "$HOME/.gitconfig" "$HOME/.gitconfig" \
+    --ro-bind-try "$HOME/.config/git" "$HOME/.config/git" \
+    --ro-bind-try "$HOME/.local" "$HOME/.local" \
+    --ro-bind-try "$HOME/.npm-global" "$HOME/.npm-global" \
+    --bind "$HOME/.claude" "$HOME/.claude" \
+    --bind "$HOME/.cache" "$HOME/.cache" \
+    --file 3 "$HOME/.claude.json" \
+    --bind "$PWD" "$PWD" \
+    --chdir "$PWD" \
+    claude "${CLAUDE_ARGS[@]}"
