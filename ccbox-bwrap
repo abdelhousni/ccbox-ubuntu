@@ -80,10 +80,20 @@ if ! command -v bwrap &> /dev/null; then
     exit 1
 fi
 
-if ! command -v claude &> /dev/null; then
+if ! CLAUDE_BIN=$(command -v claude); then
     log_error "claude is not installed on the host"
     log_error "Install it with: curl -fsSL https://claude.ai/install.sh | bash"
     exit 1
+fi
+
+# Make claude's install location visible inside the sandbox. PATH entries like
+# ~/.nvm, ~/.claude/local, or a custom prefix are not among the default binds,
+# so bind both the PATH entry's directory and the symlink-resolved one (the
+# latter also brings in a sibling `node` for npm-based installs).
+CLAUDE_REAL=$(readlink -f "$CLAUDE_BIN" 2>/dev/null || echo "$CLAUDE_BIN")
+CLAUDE_BIND_ARGS=(--ro-bind-try "$(dirname "$CLAUDE_BIN")" "$(dirname "$CLAUDE_BIN")")
+if [[ "$(dirname "$CLAUDE_REAL")" != "$(dirname "$CLAUDE_BIN")" ]]; then
+    CLAUDE_BIND_ARGS+=(--ro-bind-try "$(dirname "$CLAUDE_REAL")" "$(dirname "$CLAUDE_REAL")")
 fi
 
 # GitHub token injection (same model as ./ccbox: env var, no files mounted).
@@ -156,9 +166,10 @@ exec bwrap \
     --ro-bind-try "$HOME/.config/git" "$HOME/.config/git" \
     --ro-bind-try "$HOME/.local" "$HOME/.local" \
     --ro-bind-try "$HOME/.npm-global" "$HOME/.npm-global" \
+    "${CLAUDE_BIND_ARGS[@]}" \
     --bind "$HOME/.claude" "$HOME/.claude" \
     --bind "$HOME/.cache" "$HOME/.cache" \
     --file 3 "$HOME/.claude.json" \
     --bind "$PWD" "$PWD" \
     --chdir "$PWD" \
-    claude "${CLAUDE_ARGS[@]}"
+    "$CLAUDE_BIN" "${CLAUDE_ARGS[@]}"
