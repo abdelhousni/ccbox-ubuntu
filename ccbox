@@ -32,7 +32,7 @@ vol_flag() {
 
 # Configuration
 REGISTRY="ghcr.io"
-REGISTRY_IMAGE="abdelhousni/ccbox"
+REGISTRY_IMAGE="abdelhousni/ccbox-ubuntu"
 FULL_REGISTRY_IMAGE="${REGISTRY}/${REGISTRY_IMAGE}"
 LOCAL_IMAGE_NAME="ccbox"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -461,7 +461,7 @@ if $USE_LOCAL; then
     fi
     log_info "Using local image: $IMAGE_REF"
 else
-    # Registry mode: pull from quay.io
+    # Registry mode: pull from registry
     IMAGE_REF="${FULL_REGISTRY_IMAGE}:${IMAGE_TAG}"
     if ! pull_image "$IMAGE_REF"; then
         exit 1
