@@ -26,7 +26,7 @@ DEBUG=1 ./ccbox                    # Print the full podman run command
 ./ccbox-bwrap                      # No container: bubblewrap sandbox on the host
 ```
 
-Smoke test after a rebuild (from TECH_CHOICES.md): `claude --version`, `llm --version`, `agentsview --help`, `shot-scraper shot https://example.com` inside the container.
+Smoke test after a rebuild (from TECH_CHOICES.md): `claude --version`, `llm --version`, `agentsview --help` inside the container.
 
 Claude Code version resolution: `--claude-version` flag > `CLAUDE_VERSION` file > latest. The version doubles as the image tag.
 
@@ -54,10 +54,10 @@ Standalone script (see ADR-002 in TECH_CHOICES.md; adapted from blog.senko.net/s
 
 Structured in two layers:
 
-- **Root layer**: apt packages from `os-packages.txt`, then pinned amd64 binaries for tools with no apt package — kubectl (tracks latest 1.33 patch), helm (`ARG HELM_VERSION`), Go yq (`ARG YQ_VERSION`; the apt `yq` is the incompatible Python wrapper). pip dev tools (`--break-system-packages`), npm global tools, Playwright's apt deps.
-- **User layer** (`USER claude`, UID 1000 for `--userns=keep-id`): rustup, Claude Code installer, Simon Willison's tool suite via `uv tool install` (isolated venvs — `llm`, `files-to-prompt`, `sqlite-utils`, `datasette`, `shot-scraper`, `agentsview`, etc.).
+- **Root layer**: apt packages from `os-packages.txt`, then pinned amd64 binaries for tools with no apt package — kubectl (tracks latest 1.33 patch), helm (`ARG HELM_VERSION`), Go yq (`ARG YQ_VERSION`; the apt `yq` is the incompatible Python wrapper). pip dev tools (`--break-system-packages`).
+- **User layer** (`USER claude`, UID 1000 for `--userns=keep-id`): rustup, Claude Code installer, Simon Willison's tool suite via `uv tool install` (isolated venvs — `llm`, `files-to-prompt`, `sqlite-utils`, `datasette`, `agentsview`, etc.).
 
-**Browser**: Ubuntu's chromium is snap-only (unusable in containers), so `shot-scraper install` downloads Playwright Chromium into `~/.cache/ms-playwright`; a stable symlink `~/.local/bin/ccbox-chromium` is exposed via `CHROME_PATH` and `~/.playwright-mcp-config.json` (with `--no-sandbox --disable-dev-shm-usage`). shot-scraper and the Playwright MCP share this one browser.
+The image ships no browser and no npm global tools: the shot-scraper/Playwright-Chromium stack (and its `ccbox-chromium` symlink, `CHROME_PATH`, and Playwright MCP config) plus the TypeScript/prettier/yarn/pnpm layer were removed from the Dockerfile. Ubuntu's chromium is snap-only and unusable in containers, so restoring a browser means restoring the Playwright download path documented in TECH_CHOICES.md.
 
 **Firewall**: `init-firewall.sh` runs *inside* the container at startup (passwordless sudo, needs `NET_ADMIN`/`NET_RAW` caps added by the launcher). It resolves `firewall-domains.txt` into an ipset, adds GitHub's published CIDRs, and sets default-DROP iptables policies. Default is firewall **off**.
 
@@ -77,7 +77,7 @@ Images are pushed to `ghcr.io/abdelhousni/ccbox-ubuntu` using the workflow's bui
 
 ## Known Constraints
 
-- Pinned binary URLs (kubectl/helm/yq) and the Playwright browser are **amd64-only**; arm64 (e.g. Apple Silicon local builds) is future work.
+- Pinned binary URLs (kubectl/helm/yq) are **amd64-only**; arm64 (e.g. Apple Silicon local builds) is future work.
 - Helm is v4; if a chart workflow breaks on Helm 4 CLI behavior, rebuild with `--build-arg HELM_VERSION=v3.19.x`.
 - `ubuntu:26.04` is minimal: `sudo`, `curl`, `ca-certificates`, `gnupg` are explicit in `os-packages.txt`; don't remove them assuming they're in the base.
 

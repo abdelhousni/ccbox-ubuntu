@@ -101,7 +101,7 @@ socat
 tmux
 
 # NOTE (vs Fedora list):
-# - chromium: snap-only on Ubuntu; replaced by Playwright-managed Chromium (see Dockerfile)
+# - chromium: snap-only on Ubuntu; not installed — the image ships no browser (see TECH_CHOICES.md §5)
 # - helm, kubectl, yq: not in Ubuntu repos; installed as pinned binaries in the Dockerfile
 # - ruff: not packaged; covered by the pip dev-tools layer
-# - pnpm: not packaged; installed via npm -g
+# - pnpm: not packaged; not installed (npm global-tools layer was removed)

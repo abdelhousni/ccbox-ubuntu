@@ -35,7 +35,7 @@ Consequences of the minimal Ubuntu base (vs Fedora's fatter base):
 | procps-ng | procps | |
 | vim-enhanced | vim | |
 | nodejs-npm | nodejs + npm | distro Node (≥ 22 on 26.04) is fine for Claude Code |
-| pnpm | — | not packaged; installed via `npm install -g pnpm` |
+| pnpm | — | not packaged; not installed (the npm global-tools layer was removed — see §5) |
 | iproute | iproute2 | |
 | python3-devel / -virtualenv | python3-dev / python3-venv | |
 | gcc-c++ | g++ | |
@@ -72,17 +72,23 @@ syntax; the Go yq is installed instead to keep `yq '.a.b' file.yaml` workflows i
 Kept deliberately: SELinux `:z/:Z` volume labeling in the launcher (host-side concern,
 harmless on non-SELinux hosts) and rootless Podman as the runtime.
 
-### 5. Browser strategy: Playwright-managed Chromium
+### 5. Browser: none (Playwright Chromium stack removed)
 
-On Ubuntu, `chromium` is snap-only — snaps don't work inside containers. Instead:
+On Ubuntu, `chromium` is snap-only — snaps don't work inside containers. The image
+originally shipped a Playwright-managed Chromium instead, but that stack has been
+removed from the Dockerfile to cut image size and build time (~170 MB browser download
+plus its apt shared-library deps), together with the npm global-tools layer
+(`typescript`, `typescript-language-server`, `prettier`, `tsx`, `yarn`, `pnpm`) it
+depended on for `npx playwright install-deps`. The image now ships **no browser**, and
+`shot-scraper` was dropped from the tool suite (§6) since it can't work without one.
+
+Restoring a browser means reinstating the removed path — a distro chromium is not an option:
 - root layer: `npx playwright install-deps chromium` (apt shared-library deps),
 - user layer: `shot-scraper install` (downloads Playwright Chromium into `~/.cache/ms-playwright`),
-- a stable symlink `~/.local/bin/ccbox-chromium` is created to the versioned binary, and
-  `CHROME_PATH` + the Playwright MCP config point at it (with `--no-sandbox --disable-dev-shm-usage`).
-- `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD` and the Fedora `/usr/lib64/...` paths are removed.
-
-This gives shot-scraper and the Playwright MCP one shared browser and avoids
-revision-matching problems between independent Playwright installs.
+- a stable symlink `~/.local/bin/ccbox-chromium` to the versioned binary, exposed via
+  `CHROME_PATH` + a Playwright MCP config (with `--no-sandbox --disable-dev-shm-usage`),
+  giving shot-scraper and the Playwright MCP one shared browser without
+  revision-matching problems between independent Playwright installs.
 
 ### 6. Simon Willison tool suite (via `uv tool install`)
 
@@ -97,7 +103,6 @@ PyPI 2026-07-05):
 | `strip-tags` (0.6) | HTML → text for piping into `llm` |
 | `sqlite-utils` (3.39) | SQLite manipulation |
 | `datasette` (0.65.2) | data exploration/publishing |
-| `shot-scraper` (1.10) | screenshots, scraping, and video demos of agent work |
 | `agentsview` (0.36.1) | Wes McKinney's coding-agent transcript/spend analyzer (`agentsview serve` on :8080) |
 
 `uv tool install` (rather than `pip --break-system-packages`) keeps each tool in its own
@@ -113,12 +118,12 @@ adding that provider's API domain to `firewall-domains.txt` yourself.
 - **Ubuntu 26.04 vs 24.04:** newer toolchain vs longer field-testing. 26.04 chosen; it's LTS and this is a lab/dev image, not production.
 - **Distro Node vs NodeSource:** distro Node keeps one package source and zero extra repos; NodeSource only needed if a specific Node major is required.
 - **uv tools vs pip layer:** slightly larger image (one venv per tool) vs zero cross-tool dependency conflicts. Isolation wins for a long-lived image.
-- **Playwright Chromium vs distro browser:** ~170 MB download at build vs a snap that simply cannot run. No real alternative on Ubuntu.
+- **Browser in image vs none:** the Playwright Chromium was a ~170 MB download at build (the snap chromium simply cannot run in a container). Dropped — the image ships no browser; see §5 for the restoration path.
 
 ## Consequences
 
 - Easier: apt ecosystem familiarity, Willison workflow out of the box, no Red Hat mirror dependency.
-- Harder: three binaries (kubectl/helm/yq) now need periodic ARG bumps; browser layer adds build time.
+- Harder: three binaries (kubectl/helm/yq) now need periodic ARG bumps; no in-image browser (screenshots/scraping need a host-side tool or the §5 restoration path).
 - Revisit: Helm 4 compatibility with existing chart workflows; whether `datasette` belongs in the image or via `uvx` on demand (image-size pressure).
 
 ## Known gaps / future work (inherited + new)
@@ -133,7 +138,7 @@ adding that provider's API domain to `firewall-domains.txt` yourself.
 ## Action items
 
 1. [x] Fork `guimou/ccbox` → `abdelhousni/ccbox-ubuntu`, push `feat/ubuntu-base`.
-2. [ ] Local build + smoke test: `./ccbox --build`, then `claude --version`, `llm --version`, `agentsview --help`, `shot-scraper shot https://example.com`.
+2. [ ] Local build + smoke test: `./ccbox --build`, then `claude --version`, `llm --version`, `agentsview --help`.
 3. [ ] Verify firewall still initializes (iptables/ipset paths unchanged on Ubuntu).
 
 ---

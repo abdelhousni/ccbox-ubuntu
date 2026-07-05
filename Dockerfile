@@ -69,11 +69,6 @@ RUN curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR="/usr/local/
     pip install --break-system-packages --no-cache-dir \
         pytest pytest-asyncio mypy httpx ruff pyright pytest-cov
 
-# ── Node.js global tools + Playwright deps ───────────────────────────────────
-RUN npm install -g --no-fund --no-audit \
-        typescript typescript-language-server prettier tsx yarn pnpm && \
-    npx -y playwright install-deps chromium && \
-    rm -rf /var/lib/apt/lists/* ~/.npm
 
 # ════════════════════════════════════════════════════════════════════════════
 # User-space layer (everything below runs as 'claude')
@@ -105,18 +100,8 @@ RUN uv tool install llm && \
     uv tool install strip-tags && \
     uv tool install sqlite-utils && \
     uv tool install datasette && \
-    uv tool install shot-scraper && \
     uv tool install agentsview
 
-# ── Playwright Chromium (user-space) ─────────────────────────────────────────
-RUN shot-scraper install && \
-    CHROME_BIN="$(find /home/claude/.cache/ms-playwright -type f \
-        -name chrome -path '*chrome-linux*' | head -1)" && \
-    test -n "$CHROME_BIN" && \
-    ln -s "$CHROME_BIN" /home/claude/.local/bin/ccbox-chromium
-
-ENV CHROME_PATH="/home/claude/.local/bin/ccbox-chromium"
-ENV CHROME_FLAGS="--no-sandbox --disable-dev-shm-usage"
 
 # ── git credential helper ────────────────────────────────────────────────────
 RUN git config --global credential.helper \
@@ -128,10 +113,6 @@ RUN printf 'set -g mouse on\nset -g exit-empty on\n' > /home/claude/.tmux.conf
 # ── tmux orphan-pane monitor ──────────────────────────────────────────────────
 COPY --chown=claude:claude ccbox-tmux-monitor.sh /home/claude/.ccbox-tmux-monitor.sh
 RUN chmod +x /home/claude/.ccbox-tmux-monitor.sh
-
-# ── Playwright MCP config ────────────────────────────────────────────────────
-RUN printf '{\n  "browser": {\n    "browserName": "chromium",\n    "launchOptions": {\n      "executablePath": "/home/claude/.local/bin/ccbox-chromium",\n      "args": ["--no-sandbox", "--disable-dev-shm-usage"]\n    }\n  }\n}\n' \
-    > /home/claude/.playwright-mcp-config.json
 
 WORKDIR /workspace
 CMD ["/bin/bash"]

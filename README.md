@@ -104,15 +104,14 @@ The container includes common development tools that Claude Code can use directl
 |----------|-------|
 | **Editors & Terminal** | vim, nano, tmux |
 | **Search** | ripgrep (`rg`), fd-find (`fd`), tree |
-| **Languages** | Node.js (npm, pnpm, yarn), Python 3 (pip, venv, `uv`/`uvx`), Rust (rustup, cargo, rust-analyzer, cargo-watch) |
+| **Languages** | Node.js (npm), Python 3 (pip, venv, `uv`/`uvx`), Rust (rustup, cargo, rust-analyzer, cargo-watch) |
 | **Build** | make, cmake, gcc, g++, pkg-config |
 | **Version Control** | git, gh (GitHub CLI) |
-| **Code Quality** | ruff, mypy, pyright, ShellCheck, prettier |
+| **Code Quality** | ruff, mypy, pyright, ShellCheck |
 | **Database Clients** | sqlite3, psql, mysql, redis-cli |
 | **DevOps** | kubectl, helm, ansible |
 | **Networking** | curl, openssh-client, dnsutils (dig, nslookup) |
-| **LLM / agentic CLI** | [Simon Willison's suite](https://llm.datasette.io/): `llm`, `files-to-prompt`, `ttok`, `strip-tags`, `sqlite-utils`, `datasette`, `shot-scraper`, `agentsview` |
-| **Browser** | Playwright-managed Chromium (shared by `shot-scraper` and the Playwright MCP; Ubuntu's chromium is snap-only and can't run in containers) |
+| **LLM / agentic CLI** | [Simon Willison's suite](https://llm.datasette.io/): `llm`, `files-to-prompt`, `ttok`, `strip-tags`, `sqlite-utils`, `datasette`, `agentsview` |
 | **Other** | graphviz, jq, yq (Go version), xclip, wl-clipboard |
 
 To add packages, clone the repo, edit `os-packages.txt`, and build locally:
