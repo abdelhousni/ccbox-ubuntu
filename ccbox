@@ -31,8 +31,8 @@ vol_flag() {
 }
 
 # Configuration
-REGISTRY="quay.io"
-REGISTRY_IMAGE="guimou/ccbox"
+REGISTRY="ghcr.io"
+REGISTRY_IMAGE="abdelhousni/ccbox"
 FULL_REGISTRY_IMAGE="${REGISTRY}/${REGISTRY_IMAGE}"
 LOCAL_IMAGE_NAME="ccbox"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

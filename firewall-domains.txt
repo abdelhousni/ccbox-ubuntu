@@ -13,3 +13,7 @@ api.github.com
 
 # npm registry (for potential package installations)
 registry.npmjs.org
+
+# PyPI (for `llm install <plugin>`, uvx, and uv tool upgrades at runtime)
+pypi.org
+files.pythonhosted.org
