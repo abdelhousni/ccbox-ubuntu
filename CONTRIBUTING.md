@@ -38,16 +38,16 @@ echo "example.com" >> firewall-domains.txt
 | File | Description |
 |------|-------------|
 | `ccbox` | Host launch script |
-| `Dockerfile` | Container image definition (Fedora 43 base) |
+| `Dockerfile` | Container image definition (Ubuntu 26.04 base) |
 | `CLAUDE_VERSION` | Claude Code version for builds |
-| `os-packages.txt` | DNF packages to install |
+| `os-packages.txt` | apt packages to install |
 | `firewall-domains.txt` | Allowed domains when firewall is enabled |
 | `init-firewall.sh` | Firewall initialization script (iptables/ipset) |
 | `CLAUDE.md` | Claude Code project instructions |
 
 ## CI/CD
 
-The container image is automatically built and pushed to `quay.io/guimou/ccbox` when changes are pushed to the `main` branch.
+The container image is automatically built and pushed to `ghcr.io/abdelhousni/ccbox-ubuntu` when changes are pushed to the `main` branch.
 
 ### Automatic Build Triggers
 
@@ -58,6 +58,7 @@ The workflow triggers on changes to:
 - `os-packages.txt` - OS package list
 - `firewall-domains.txt` - Firewall allowed domains
 - `init-firewall.sh` - Firewall script
+- `ccbox` - Host launch script
 
 ### Image Tags
 
@@ -71,35 +72,25 @@ The workflow triggers on changes to:
 
 ```bash
 # Pull the latest image
-podman pull quay.io/guimou/ccbox:latest
+podman pull ghcr.io/abdelhousni/ccbox-ubuntu:latest
 
 # Pull a specific version
-podman pull quay.io/guimou/ccbox:<version>
+podman pull ghcr.io/abdelhousni/ccbox-ubuntu:<version>
 ```
 
 ### Manual Workflow Dispatch
 
 You can manually trigger a build from the GitHub Actions UI with an optional version override.
 
-### Setting Up Quay.io Credentials
+### GitHub Container Registry (GHCR)
 
-To enable CI/CD pushes to Quay.io, configure the following GitHub repository secrets:
+No registry credentials need to be configured. The workflow authenticates with the
+built-in `GITHUB_TOKEN` (granted `packages: write`), and the `org.opencontainers.image.source`
+label in the Dockerfile links the package to this repository.
 
-1. **Create a Quay.io Robot Account:**
-   - Log in to [quay.io](https://quay.io)
-   - Go to Account Settings → Robot Accounts
-   - Create a new robot account (e.g., `github_actions`)
-   - Grant **Write** permission to the `guimou/ccbox` repository
-   - Copy the robot account credentials
-
-2. **Add GitHub Secrets:**
-   - Go to your repository Settings → Secrets and variables → Actions
-   - Add the following secrets:
-
-   | Secret | Value |
-   |--------|-------|
-   | `QUAY_USERNAME` | Robot account name (e.g., `guimou+github_actions`) |
-   | `QUAY_PASSWORD` | Robot account token |
+One-time setup after the first push: the package is created **private** by default.
+Make it public (Package settings → Change visibility) so `./ccbox` can pull it
+without authentication.
 
 ### Updating Claude Code Version
 

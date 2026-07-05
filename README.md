@@ -1,38 +1,37 @@
-# ccbox
+# ccbox-ubuntu
 
-An opinionated, containerized Claude Code environment for Fedora.
+An opinionated, containerized Claude Code environment — Ubuntu variant.
 
-[![Build and Push Container Image](https://github.com/guimou/ccbox/actions/workflows/build-and-push.yml/badge.svg)](https://github.com/guimou/ccbox/actions/workflows/build-and-push.yml)
+[![Release](https://github.com/abdelhousni/ccbox-ubuntu/actions/workflows/release.yml/badge.svg)](https://github.com/abdelhousni/ccbox-ubuntu/actions/workflows/release.yml)
 
 ## What is ccbox?
 
-ccbox is my personal take on running [Claude Code](https://claude.com/product/claude-code) inside a container. It provides:
+ccbox is a way to run [Claude Code](https://claude.com/product/claude-code) inside a container. This is a fork of [guimou/ccbox](https://github.com/guimou/ccbox) (Fedora 43 base) rebased on Ubuntu 26.04 LTS — see [TECH_CHOICES.md](TECH_CHOICES.md) for the full rationale. It provides:
 
 - **Isolation** - Each project gets its own history, todos, and session data
 - **Multi-session** - Run multiple Claude Code sessions simultaneously in the same project
-- **Consistency** - Same Fedora-based environment everywhere, with common dev tools pre-installed
-- **Multi-platform** - Supports both x86_64/amd64 and ARM64 (Apple Silicon)
+- **Consistency** - Same Ubuntu-based environment everywhere, with common dev tools pre-installed
 - **Rootless Podman** - Runs without root privileges using user namespaces
-- **SELinux support** - Works out of the box on Fedora with proper volume labeling
+- **SELinux support** - Proper volume labeling on SELinux hosts (Fedora, RHEL); harmless elsewhere
 
 ## Installation
 
 ### Prerequisites
 
 - [Podman](https://podman.io/docs/installation) installed and configured for rootless operation
-- Fedora Linux (or compatible distribution) or macOS with [Podman Desktop](https://podman-desktop.io/downloads)
+- Linux or macOS with [Podman Desktop](https://podman-desktop.io/downloads)
 
 ### Option 1: Clone the repository
 
 ```bash
-git clone https://github.com/guimou/ccbox.git
-cp ccbox/ccbox ~/.local/bin/
+git clone https://github.com/abdelhousni/ccbox-ubuntu.git
+cp ccbox-ubuntu/ccbox ~/.local/bin/
 ```
 
 ### Option 2: Download the script directly
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/guimou/ccbox/main/ccbox -o ~/.local/bin/ccbox
+curl -fsSL https://raw.githubusercontent.com/abdelhousni/ccbox-ubuntu/main/ccbox -o ~/.local/bin/ccbox
 chmod +x ~/.local/bin/ccbox
 ```
 
@@ -80,7 +79,7 @@ ccbox --list-sessions
 
 You can run multiple sessions simultaneously in the same project directory. Each session gets a unique container, while sharing project data (history, todos, plans, tasks).
 
-The container image is automatically pulled from `quay.io/guimou/ccbox` on first run.
+The container image is automatically pulled from `ghcr.io/abdelhousni/ccbox-ubuntu` on first run.
 
 ## What's Included
 
@@ -88,16 +87,18 @@ The container includes common development tools that Claude Code can use directl
 
 | Category | Tools |
 |----------|-------|
-| **Editors** | vim, nano |
+| **Editors & Terminal** | vim, nano, tmux |
 | **Search** | ripgrep (`rg`), fd-find (`fd`), tree |
-| **Languages** | Node.js (npm, pnpm), Python 3 (pip, virtualenv) |
+| **Languages** | Node.js (npm, pnpm, yarn), Python 3 (pip, venv, `uv`/`uvx`), Rust (rustup, cargo, rust-analyzer, cargo-watch) |
 | **Build** | make, cmake, gcc, g++, pkg-config |
 | **Version Control** | git, gh (GitHub CLI) |
-| **Code Quality** | ruff, ShellCheck |
-| **Database Clients** | sqlite, psql, mysql, redis-cli |
-| **DevOps** | kubectl, ansible |
-| **Networking** | curl, openssh-clients, bind-utils |
-| **Other** | graphviz, jq, xclip, wl-clipboard |
+| **Code Quality** | ruff, mypy, pyright, ShellCheck, prettier |
+| **Database Clients** | sqlite3, psql, mysql, redis-cli |
+| **DevOps** | kubectl, helm, ansible |
+| **Networking** | curl, openssh-client, dnsutils (dig, nslookup) |
+| **LLM / agentic CLI** | [Simon Willison's suite](https://llm.datasette.io/): `llm`, `files-to-prompt`, `ttok`, `strip-tags`, `sqlite-utils`, `datasette`, `shot-scraper`, `agentsview` |
+| **Browser** | Playwright-managed Chromium (shared by `shot-scraper` and the Playwright MCP; Ubuntu's chromium is snap-only and can't run in containers) |
+| **Other** | graphviz, jq, yq (Go version), xclip, wl-clipboard |
 
 To add packages, clone the repo, edit `os-packages.txt`, and build locally:
 
@@ -226,7 +227,7 @@ Each project directory gets isolated session data based on a hash of the workspa
 
 ### Linux (x86_64)
 
-The container image is pulled from `quay.io/guimou/ccbox`. This is the primary supported platform with full feature support including:
+The container image is pulled from `ghcr.io/abdelhousni/ccbox-ubuntu`. This is the primary supported platform with full feature support including:
 - SELinux volume labeling
 - Firewall restrictions (`--with-firewall`)
 - Clipboard access via Wayland or X11
@@ -271,6 +272,7 @@ When launched with `--with-firewall`, outbound connections are restricted to:
 - Anthropic APIs (`api.anthropic.com`, `statsig.anthropic.com`)
 - GitHub (`github.com`, `api.github.com`, plus their IP ranges)
 - npm registry (`registry.npmjs.org`)
+- PyPI (`pypi.org`, `files.pythonhosted.org`) — needed for `llm install <plugin>` and `uvx` at runtime
 - Sentry (`sentry.io`)
 
 The firewall uses iptables/ipset and requires `NET_ADMIN` and `NET_RAW` capabilities (added automatically).
@@ -316,7 +318,7 @@ DEBUG=1 ccbox
 See [CONTRIBUTING.md](CONTRIBUTING.md) for:
 
 - Adding OS packages
-- CI/CD setup and Quay.io configuration
+- CI/CD setup and GitHub Container Registry (GHCR) configuration
 
 ## License
 
