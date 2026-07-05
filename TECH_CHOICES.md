@@ -66,9 +66,8 @@ syntax; the Go yq is installed instead to keep `yq '.a.b' file.yaml` workflows i
 ### 4. Removed: Red Hat-specific components
 
 - **OpenShift CLI (`oc`)** — the entire `mirror.openshift.com` install block is deleted.
-- **Registry default** — launcher moves from `quay.io/guimou/ccbox` to `ghcr.io/abdelhousni/ccbox`.
-  (Requires a GHCR push workflow on the fork; until then, build locally with `ccbox --build`.)
-- README/CLAUDE.md still reference Fedora in places — doc pass is a follow-up (see Action items).
+- **Registry default** — launcher moves from `quay.io/guimou/ccbox` to `ghcr.io/abdelhousni/ccbox-ubuntu`.
+  CI pushes there via the workflows' built-in `GITHUB_TOKEN` (no registry secrets).
 
 Kept deliberately: SELinux `:z/:Z` volume labeling in the launcher (host-side concern,
 harmless on non-SELinux hosts) and rootless Podman as the runtime.
@@ -126,12 +125,13 @@ adding that provider's API domain to `firewall-domains.txt` yourself.
 
 1. [ ] Checksum verification for `rustup`, `uv`, Claude Code, and yq installers (upstream ccbox gap; yq is new).
 2. [ ] Multi-stage build to drop the Rust toolchain from the final image (upstream gap).
-3. [ ] README.md / CLAUDE.md doc pass (still say "Fedora 43", `quay.io/guimou`).
-4. [ ] GHCR publish workflow (GitHub Actions) for `ghcr.io/abdelhousni/ccbox`.
+3. [x] README.md / CLAUDE.md doc pass (still say "Fedora 43", `quay.io/guimou`).
+4. [x] GHCR publish workflow (GitHub Actions) for `ghcr.io/abdelhousni/ccbox-ubuntu`
+   (build-and-push.yml switched to GHCR + `GITHUB_TOKEN`; package must be made public after first push).
 5. [ ] arm64 support — pinned binary URLs currently assume `amd64` (fine for the NUC homelab).
 
 ## Action items
 
-1. [ ] Fork `guimou/ccbox` → `abdelhousni/ccbox`, push `feat/ubuntu-base`.
+1. [x] Fork `guimou/ccbox` → `abdelhousni/ccbox-ubuntu`, push `feat/ubuntu-base`.
 2. [ ] Local build + smoke test: `./ccbox --build`, then `claude --version`, `llm --version`, `agentsview --help`, `shot-scraper shot https://example.com`.
 3. [ ] Verify firewall still initializes (iptables/ipset paths unchanged on Ubuntu).
