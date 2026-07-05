@@ -229,6 +229,7 @@ WITH_TEAMS=false
 WITH_TMUX=false
 LIST_SESSIONS=false
 SHOW_INSTALL=false
+PERSIST_CONFIG=false
 CLAUDE_VERSION=""
 NPM_GLOBAL=""
 EXTRA_ARGS=()
@@ -269,6 +270,10 @@ while [[ $# -gt 0 ]]; do
             ;;
         --no-clipboard)
             NO_CLIPBOARD=true
+            shift
+            ;;
+        --persist-config)
+            PERSIST_CONFIG=true
             shift
             ;;
         --install)
@@ -317,6 +322,7 @@ while [[ $# -gt 0 ]]; do
             echo "  --with-teams             Enable agent teams (experimental)"
             echo "  --with-tmux              Run claude inside tmux (for split-pane agent teams)"
             echo "  --no-clipboard           Disable clipboard access (for extra security)"
+            echo "  --persist-config         Mount ~/.claude.json read-write (default: ephemeral copy)"
             echo "  --npm-global PATH        Mount npm global prefix (auto-detected if not set)"
             echo "  --with-github            Explicitly enable GitHub token injection (auto by default)"
             echo "  --no-github              Disable GitHub token injection"
@@ -493,6 +499,21 @@ if [[ -z "$NPM_GLOBAL" ]]; then
     NPM_GLOBAL=$(npm config get prefix 2>/dev/null || echo "")
 fi
 
+# Ephemeral ~/.claude.json (borrowed from the bubblewrap sandbox model, see
+# ccbox-bwrap): mount a throwaway copy so in-container writes never reach the
+# host file. --persist-config restores the old read-write mount.
+CLAUDE_JSON_SRC="${HOME}/.claude.json"
+CLAUDE_JSON_TMP=""
+if ! $PERSIST_CONFIG; then
+    CLAUDE_JSON_TMP=$(mktemp "${TMPDIR:-/tmp}/ccbox-claude-json.XXXXXX")
+    if [[ -f "${HOME}/.claude.json" ]]; then
+        cp "${HOME}/.claude.json" "$CLAUDE_JSON_TMP"
+    else
+        echo '{}' > "$CLAUDE_JSON_TMP"
+    fi
+    CLAUDE_JSON_SRC="$CLAUDE_JSON_TMP"
+fi
+
 # Build podman run arguments
 PODMAN_ARGS=(
     --rm
@@ -535,7 +556,7 @@ PODMAN_ARGS=(
     -v "${PROJECT_DATA_DIR}/logs:/home/claude/.claude/logs$(vol_flag "")"
     -v "${PROJECT_DATA_DIR}/debug:/home/claude/.claude/debug$(vol_flag "")"
     # Other config files
-    -v "${HOME}/.claude.json:/home/claude/.claude.json$(vol_flag "")"
+    -v "${CLAUDE_JSON_SRC}:/home/claude/.claude.json$(vol_flag "")"
     -e "TERM=$($WITH_TMUX && echo xterm-256color || echo "${TERM:-xterm-256color}")"
     -e "LANG=${LANG:-C.UTF-8}"
     -w /workspace
@@ -700,6 +721,7 @@ log_info "Workspace: $WORKSPACE_DIR"
 log_info "Session: $SESSION_ID"
 log_info "Firewall: $(if $NO_FIREWALL; then echo 'disabled'; else echo 'enabled'; fi)"
 log_info "Clipboard: $(if $NO_CLIPBOARD; then echo 'disabled'; else echo 'enabled'; fi)"
+log_info "Config (~/.claude.json): $(if $PERSIST_CONFIG; then echo 'persistent'; else echo 'ephemeral copy'; fi)"
 log_info "Agent teams: $(if $WITH_TEAMS; then echo 'enabled'; else echo 'disabled'; fi)"
 log_info "Tmux: $(if $WITH_TMUX; then echo 'enabled'; else echo 'disabled'; fi)"
 if $NO_GITHUB; then
@@ -717,5 +739,10 @@ if [[ -n "${DEBUG}" ]]; then
     echo >&2
 fi
 
-# Run the container
-exec podman run "${PODMAN_ARGS[@]}"
+# Run the container (no exec: the ephemeral config copy needs cleanup after)
+STATUS=0
+podman run "${PODMAN_ARGS[@]}" || STATUS=$?
+if [[ -n "$CLAUDE_JSON_TMP" ]]; then
+    rm -f "$CLAUDE_JSON_TMP"
+fi
+exit $STATUS
