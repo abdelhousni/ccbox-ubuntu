@@ -1,58 +1,64 @@
-# OS packages to install in the container
+# OS packages to install in the container (Ubuntu 26.04 / apt)
 # One package per line, comments start with #
 
+# Base essentials (ubuntu:26.04 is a minimal image — these are NOT preinstalled)
+ca-certificates
+sudo
+curl
+gnupg
+
 # Audio
-alsa-plugins-pulseaudio
 pulseaudio-utils
+libasound2-plugins
 
 # Core utilities
 bash-completion
-bind-utils
-curl
+dnsutils
 findutils
 hostname
 jq
 nano
-procps-ng
-vim-enhanced
+procps
+vim
 
 # Version control
 git
 gh
 
 # Node.js
-nodejs-npm
-pnpm
+nodejs
+npm
 
 # Networking/firewall
-iproute
+iproute2
 ipset
 iptables
 
 # Python development
 python3
 python3-pip
-python3-devel
-python3-virtualenv
+python3-dev
+python3-venv
 
 # Build tools
 make
 gcc
-gcc-c++
+g++
 cmake
 pkg-config
 
 # Native extension dependencies
-openssl-devel
-libffi-devel
-zlib-devel
-sqlite-devel
+libssl-dev
+libffi-dev
+zlib1g-dev
+libsqlite3-dev
 
 # Clipboard tools (for image pasting support)
 xclip
 wl-clipboard
 
 # Search tools (essential for code navigation)
+# note: fd-find installs the binary as `fdfind`; Dockerfile symlinks it to `fd`
 ripgrep
 fd-find
 
@@ -60,40 +66,29 @@ fd-find
 tree
 less
 unzip
-xz
-which
+xz-utils
 file
 poppler-utils
 
 # Development utilities
 diffutils
 patch
-ShellCheck
+shellcheck
 
 # Network utilities
-openssh-clients
+openssh-client
 
 # Database clients
-sqlite
-postgresql
-mysql
-redis
+sqlite3
+postgresql-client
+mysql-client
+redis-tools
 
 # Diagram generation (commonly used for documentation)
 graphviz
 
-# Code quality tools (used by plugins)
-ruff
-
 # Process/port inspection
 lsof
-
-# YAML processing (complement to jq for Helm/kubectl workflows)
-yq
-
-# Container/orchestration tools
-helm
-kubernetes1.33-client
 
 # Configuration management (DevOps skills)
 ansible
@@ -105,5 +100,8 @@ socat
 # Terminal multiplexer (for agent teams split-pane mode)
 tmux
 
-# Browser (for Playwright MCP, browser automation)
-chromium
+# NOTE (vs Fedora list):
+# - chromium: snap-only on Ubuntu; replaced by Playwright-managed Chromium (see Dockerfile)
+# - helm, kubectl, yq: not in Ubuntu repos; installed as pinned binaries in the Dockerfile
+# - ruff: not packaged; covered by the pip dev-tools layer
+# - pnpm: not packaged; installed via npm -g
