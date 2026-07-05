@@ -4,301 +4,75 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Containerized Claude Code development environment for Fedora. Runs in Podman rootless mode with SELinux support and optional network firewall restrictions.
+Containerized Claude Code development environment ("ccbox") running in rootless Podman. This is the Ubuntu variant — a fork of [guimou/ccbox](https://github.com/guimou/ccbox) (Fedora 43 base) rebased on `ubuntu:26.04`. **`TECH_CHOICES.md` is the ADR documenting every decision in the Dockerfile** (package mappings, pinned binaries, browser strategy, known gaps) — read it before changing the image, and update it when you do.
 
-## Run
+There is no application code and no test suite. The deliverables are a container image and a bash launcher script. Verification means building the image and smoke-testing inside it; `shellcheck` is the only linter that applies (`shellcheck ccbox init-firewall.sh ccbox-tmux-monitor.sh`).
 
-By default, the container image is pulled from `quay.io/guimou/ccbox`.
-
-```bash
-# Launch with latest image from registry
-./ccbox
-
-# Launch with specific version from registry
-./ccbox --claude-version <version>
-
-# Launch with locally-built image
-./ccbox --local
-
-# Launch with network firewall
-./ccbox --with-firewall
-
-# Disable clipboard access (for extra security)
-./ccbox --no-clipboard
-
-# Enable agent teams (experimental)
-./ccbox --with-teams
-
-# Agent teams with split-pane mode (tmux)
-./ccbox --with-teams --with-tmux
-
-# Pass arguments directly to claude
-./ccbox -- --version
-
-# List active sessions for current project
-./ccbox --list-sessions
-```
-
-Multiple sessions can run simultaneously in the same project. Each session gets a unique container name with a session ID suffix, while sharing project data (history, todos, plans, tasks).
-
-## Build (Development)
-
-For local development, you can build the image locally:
+## Commands
 
 ```bash
-# Build locally (for development)
-./ccbox --build
-
-# Build specific version locally
-./ccbox --build --claude-version <version>
+./ccbox --build                    # Build image locally (tags ccbox:latest)
+./ccbox --build --claude-version X # Build with pinned Claude Code version
+./ccbox --local                    # Run using locally-built image
+./ccbox                            # Pull from ghcr.io/abdelhousni/ccbox-ubuntu and run
+./ccbox --with-firewall            # Enable network restrictions (default: off)
+./ccbox --with-teams --with-tmux   # Agent teams with tmux split panes
+./ccbox --no-clipboard             # Disable clipboard/display mounts
+./ccbox --no-github                # Skip GitHub token injection
+./ccbox --list-sessions            # List running containers for this project
+./ccbox -- --version               # Pass args through to claude
+DEBUG=1 ./ccbox                    # Print the full podman run command
 ```
 
-## File Structure
+Smoke test after a rebuild (from TECH_CHOICES.md): `claude --version`, `llm --version`, `agentsview --help`, `shot-scraper shot https://example.com` inside the container.
 
-- `Dockerfile` - Container image definition (Fedora 43 base)
-- `os-packages.txt` - DNF packages to install (one per line)
-- `firewall-domains.txt` - Allowed network domains (one per line)
-- `init-firewall.sh` - Firewall initialization script (iptables/ipset)
-- `ccbox` - Host launch script
-- `CLAUDE_VERSION` - Optional file to pin Claude Code version (overridden by `--claude-version`)
-
-## What's Included
-
-The container comes pre-installed with tools commonly used by Claude Code plugins and skills.
-
-### Editors & Terminal
-- **vim**, **nano** - Text editors
-- **tmux** - Terminal multiplexer (for agent teams split-pane mode)
-
-### Search & Navigation
-- **ripgrep** (`rg`) - Fast recursive grep
-- **fd** (`fd-find`) - User-friendly find alternative
-- **tree** - Directory structure visualization
-
-### Languages & Runtimes
-- **Node.js** with npm, pnpm, and yarn
-- **Python 3** with pip and virtualenv
-- **uv** (`uv`, `uvx`) - Fast Python package/project manager
-
-### LSP Servers (for Claude Code LSP plugins)
-- **typescript-language-server** + **typescript** - TypeScript/JavaScript/React code intelligence
-- **pyright** - Python code intelligence and type checking
-
-### TypeScript/JavaScript Tools
-- **prettier** - Code formatter
-- **tsx** - Run TypeScript files directly
-
-### Python Tools
-- **pytest** with pytest-asyncio and pytest-cov - Test runner, async support, and coverage
-- **mypy** - Static type checker
-- **httpx** - Modern HTTP client
-- **ruff** - Fast Python linter (also available as `python3 -m ruff`)
-
-### Build Tools
-- **make**, **cmake** - Build systems
-- **gcc**, **g++** - C/C++ compilers
-- **pkg-config** - Library configuration
-
-### Version Control
-- **git**, **gh** (GitHub CLI)
-
-### Diagram Generation
-- **graphviz** (`dot`) - Diagram generation
-
-### Database Clients
-- **sqlite**, **psql** (PostgreSQL), **mysql**, **redis-cli**
-
-### Browser (Headless)
-- **chromium** - System Chromium for Playwright MCP and browser automation (auto-configured via environment variables and config file)
-
-### DevOps
-- **helm** - Kubernetes package manager
-- **kubectl** - Kubernetes CLI
-- **ansible** - Configuration management
-
-### Code Quality
-- **ruff** - Fast Python linter
-- **ShellCheck** - Shell script analyzer
-- **prettier** - TypeScript/JavaScript formatter
-
-### Process & Data Tools
-- **lsof** - Process/port inspection
-- **jq** - JSON processing
-- **yq** - YAML processing
-
-### Networking
-- **curl** - HTTP client
-- **openssh-clients** - SSH/SCP
-- **bind-utils** - DNS tools (dig, nslookup)
-
-## Configuration
-
-### Adding OS Packages
-Edit `os-packages.txt` and rebuild:
-```bash
-echo "package-name" >> os-packages.txt
-./ccbox --build
-```
-
-### Adding Allowed Domains
-Edit `firewall-domains.txt` and rebuild:
-```bash
-echo "example.com" >> firewall-domains.txt
-./ccbox --build
-```
-
-### Pinning Claude Code Version
-Create a `CLAUDE_VERSION` file to pin the version (useful for teams):
-```bash
-echo "<version>" > CLAUDE_VERSION
-./ccbox  # Will use the specified version
-```
-The `--claude-version` CLI flag takes precedence over the file.
-
-### Playwright MCP Plugin
-The container is pre-configured for the official [Playwright MCP plugin](https://github.com/anthropics/claude-plugins-official/tree/main/external_plugins/playwright). System Chromium is used instead of Playwright's bundled browser download.
-
-When enabling the plugin through Claude Code, it works out of the box via environment variables (`PLAYWRIGHT_MCP_EXECUTABLE_PATH`, `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`).
-
-If you encounter issues with browser detection, pass the config file explicitly in your project's MCP config:
-```json
-{
-  "playwright": {
-    "command": "npx",
-    "args": [
-      "@playwright/mcp@latest",
-      "--config", "/home/claude/.playwright-mcp-config.json"
-    ]
-  }
-}
-```
-
-### Vertex AI Support
-Set environment variables before launching to use Vertex AI:
-```bash
-export CLAUDE_CODE_USE_VERTEX=1
-export ANTHROPIC_VERTEX_PROJECT_ID="your-project-id"
-./ccbox
-```
-Google Cloud credentials are mounted read-only from `~/.config/gcloud`.
+Claude Code version resolution: `--claude-version` flag > `CLAUDE_VERSION` file > latest. The version doubles as the image tag.
 
 ## Architecture
 
-- **Registry**: `quay.io/guimou/ccbox` (CI/CD published)
-- **Base**: `quay.io/fedora/fedora:43`
-- **User**: `claude` (UID 1000) for `--userns=keep-id` compatibility
-- **Mounts**:
-  - Current directory → `/workspace`
-  - Global settings (shared): `~/.claude/{settings.json,settings.local.json,.credentials.json,keybindings.json,CLAUDE.md,statsig,hooks,commands,skills,agents,rules}`
-  - Project data (isolated): `~/.claude/ccbox-projects/{project}_{hash}/` → session data, history, todos, plugins
-  - `~/.claude.json` → `/home/claude/.claude.json`
-  - `~/.config/gcloud` → `/home/claude/.config/gcloud` (read-only)
-  - npm global prefix → `/home/claude/.npm-global` (read-only, auto-detected)
-  - PulseAudio socket (for audio support)
-  - `/etc/localtime` (for timezone sync)
-- **SELinux**: Uses `:z` volume labels for shared relabeling (supports multi-session)
-- **Firewall**: Optional, requires `NET_ADMIN` and `NET_RAW` capabilities
-- **Project Isolation**: Each project gets its own history and session data in `~/.claude/ccbox-projects/`
-- **Multi-Session**: Multiple sessions can run simultaneously per project, each with a unique container name (`ccbox-{project}-{hash}-{session-id}`)
+Two components:
 
-## Clipboard Support
+### `ccbox` — host launcher (single bash script)
 
-Image pasting (CTRL+V) is enabled by default. The container mounts display sockets to access the host clipboard:
-- **Wayland**: Mounts `$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY` (read-only)
-- **X11**: Mounts `/tmp/.X11-unix` and `~/.Xauthority` (read-only)
+Everything host-side lives here: argument parsing, image pull/build, and assembly of the `podman run` command. Key mechanics that span the whole script:
 
-To disable clipboard access: `./ccbox --no-clipboard`
+- **Project isolation**: each workspace gets `~/.claude/ccbox-projects/{name}_{md5-of-path:0:8}/` on the host, holding per-project history, todos, plans, plugins, etc. These are mounted individually over `/home/claude/.claude/...` alongside *shared* global files (settings, credentials, CLAUDE.md, skills, agents). Adding a new Claude config path means touching three places: `ensure_global_config()` or `setup_project_dirs()`, the `PODMAN_ARGS` mount list, and the Dockerfile's `mkdir` of `/home/claude/.claude/{...}` (mount points must pre-exist with correct ownership).
+- **Multi-session**: container names are `ccbox-{project}-{pathhash}-{8-char-session-id}`, so several sessions share one project data dir.
+- **SELinux**: `vol_flag()` appends `:z` on Linux, nothing on macOS (Podman VM virtiofs). Harmless on non-SELinux hosts like Ubuntu — kept deliberately.
+- **GitHub auth**: token auto-detected from host `gh auth token` and injected as `GH_TOKEN`/`GITHUB_TOKEN` env vars (no files mounted). The image's git credential helper reads `$GH_TOKEN`.
+- **npm global mount**: host prefix from `npm config get prefix` mounted read-only at `/home/claude/.npm-global`; system prefixes (`/usr`, `/usr/local`) are refused.
+- **Launch command**: plain `claude` normally; wrapped in `tmux new-session` for `--with-tmux` (plus `ccbox-tmux-monitor.sh`, which kills orphaned teammate panes); prefixed with `sudo init-firewall.sh &&` when the firewall is on.
 
-**Note**: Clipboard image pasting in containers has known limitations. If CTRL+V doesn't work, use file paths instead (e.g., paste `/path/to/image.png`).
+### `Dockerfile` — the image
 
-## npm Global Packages
+Structured in two layers:
 
-Global npm packages (like `typescript-language-server`) are auto-detected and mounted read-only from the host: **install on host, use in container**.
+- **Root layer**: apt packages from `os-packages.txt`, then pinned amd64 binaries for tools with no apt package — kubectl (tracks latest 1.33 patch), helm (`ARG HELM_VERSION`), Go yq (`ARG YQ_VERSION`; the apt `yq` is the incompatible Python wrapper). pip dev tools (`--break-system-packages`), npm global tools, Playwright's apt deps.
+- **User layer** (`USER claude`, UID 1000 for `--userns=keep-id`): rustup, Claude Code installer, Simon Willison's tool suite via `uv tool install` (isolated venvs — `llm`, `files-to-prompt`, `sqlite-utils`, `datasette`, `shot-scraper`, `agentsview`, etc.).
 
-### Setup
-Configure npm to use a user-local prefix (required for non-system installations):
-```bash
-# On host (one-time setup)
-npm config set prefix ~/.npm-global
-export PATH="$HOME/.npm-global/bin:$PATH"  # Add to ~/.bashrc
+**Browser**: Ubuntu's chromium is snap-only (unusable in containers), so `shot-scraper install` downloads Playwright Chromium into `~/.cache/ms-playwright`; a stable symlink `~/.local/bin/ccbox-chromium` is exposed via `CHROME_PATH` and `~/.playwright-mcp-config.json` (with `--no-sandbox --disable-dev-shm-usage`). shot-scraper and the Playwright MCP share this one browser.
 
-# Install packages globally
-npm install -g typescript-language-server
-```
+**Firewall**: `init-firewall.sh` runs *inside* the container at startup (passwordless sudo, needs `NET_ADMIN`/`NET_RAW` caps added by the launcher). It resolves `firewall-domains.txt` into an ipset, adds GitHub's published CIDRs, and sets default-DROP iptables policies. Default is firewall **off**.
 
-### Usage
-The container auto-detects `npm config get prefix` and mounts it if it's a user directory:
-```bash
-./ccbox  # Auto-detects ~/.npm-global
+## Configuration Files
 
-# Or specify explicitly
-./ccbox --npm-global /custom/npm/prefix
-```
+- `os-packages.txt` — apt packages, one per line (Ubuntu names; see the Fedora→Ubuntu mapping table in TECH_CHOICES.md). Note `fd-find` installs as `fdfind`; the Dockerfile symlinks it to `fd`.
+- `firewall-domains.txt` — firewall allowlist. Runtime `llm install <plugin>` / `uvx` need the PyPI entries; using `llm` with a non-Anthropic provider requires adding that provider's domain.
+- `CLAUDE_VERSION` — pins the Claude Code version for builds and image tags.
 
-### Security
-- Mounted **read-only**: `npm install -g` inside the container will fail
-- System directories (`/usr`, `/usr/local`) are never mounted
-- Only user-local prefixes (like `~/.npm-global`) are mounted
+Changes to any of these require an image rebuild (`./ccbox --build`).
 
-## GitHub Authentication
+## CI/CD
 
-For Claude Code to interact with GitHub (clone private repos, push, create PRs), authenticate on the host **before** launching ccbox.
+`.github/workflows/release.yml` triggers on pushes to `main` touching image-related files: it computes a tag (`vX.Y.Z` if CLAUDE_VERSION changed, else `vX.Y.Z-N` suffix), calls `build-and-push.yml`, and creates a GitHub release.
 
-### Setup (one-time)
-```bash
-# On host - authenticate with GitHub
-gh auth login
-```
+Images are pushed to `ghcr.io/abdelhousni/ccbox-ubuntu` using the workflow's built-in `GITHUB_TOKEN` (`packages: write`) — no registry secrets to configure. The GHCR package must be set to **public** (one-time, after the first push) for unauthenticated `./ccbox` pulls to work.
 
-Follow the prompts to authenticate via browser or token. This creates an OAuth token that ccbox automatically detects and injects into the container.
+## Known Constraints
 
-### How it works
-- Token is passed via `GH_TOKEN` environment variable
-- Git HTTPS operations work automatically
-- `gh` CLI commands work inside the container
-- Token persists until you revoke it via GitHub settings
-
-### CLI Options
-```bash
-./ccbox                              # Auto-detect and inject token (default)
-./ccbox --no-github                  # Launch without GitHub token
-./ccbox --with-github                # Explicitly request token (warn if unavailable)
-./ccbox --github-token "ghp_xxx"     # Use specific token
-```
-
-### Security Notes
-- Token is **not** your SSH key - it's a revocable OAuth token
-- No sensitive files are mounted (no `~/.ssh`, no `~/.config/gh`)
-- Revoke anytime: GitHub Settings → Developer settings → Personal access tokens
-- For extra security, use `--with-firewall` to limit network access
-- Use fine-grained PATs or GitHub App tokens for minimal scope
-
-## Agent Teams
-
-Agent teams let you coordinate multiple Claude Code instances working in parallel. This feature is experimental and opt-in.
-
-### Quick Start
-```bash
-# Enable agent teams with in-process mode (works in any terminal)
-./ccbox --with-teams
-
-# Enable agent teams with split-pane mode (each teammate gets a tmux pane)
-./ccbox --with-teams --with-tmux
-```
-
-### How it works
-- `--with-teams` sets `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1` inside the container
-- `--with-tmux` starts claude inside a tmux session, enabling split-pane display for teammates
-- Without `--with-tmux`, teammates run in-process mode (cycle with Shift+Down)
-- tmux is pre-installed in the container image
-
-### Git Worktrees
-Teammates can use git worktrees to work on separate branches without conflicts. Worktrees are created under `/workspace/.claude/worktrees/` and are fully contained within the mounted workspace volume.
-
-### Notes
-- Split-pane mode requires `--with-tmux` because Ghostty (and some other terminals) don't support tmux auto-detection. Running inside tmux within the container bypasses this limitation.
-- Agent teams use significantly more tokens than a single session. Start with 3-5 teammates.
-- See the [Claude Code docs](https://code.claude.com/docs/en/agent-teams) for full usage details.
+- Pinned binary URLs (kubectl/helm/yq) and the Playwright browser are **amd64-only**; arm64 (e.g. Apple Silicon local builds) is future work.
+- Helm is v4; if a chart workflow breaks on Helm 4 CLI behavior, rebuild with `--build-arg HELM_VERSION=v3.19.x`.
+- `ubuntu:26.04` is minimal: `sudo`, `curl`, `ca-certificates`, `gnupg` are explicit in `os-packages.txt`; don't remove them assuming they're in the base.
 
 ## License
 
