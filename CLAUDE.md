@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Containerized Claude Code development environment ("ccbox") running in rootless Podman. This is the Ubuntu variant — a fork of [guimou/ccbox](https://github.com/guimou/ccbox) (Fedora 43 base) rebased on `ubuntu:26.04`. **`TECH_CHOICES.md` is the ADR documenting every decision in the Dockerfile** (package mappings, pinned binaries, browser strategy, known gaps) — read it before changing the image, and update it when you do.
 
-There is no application code and no test suite. The deliverables are a container image and a bash launcher script. Verification means building the image and smoke-testing inside it; `shellcheck` is the only linter that applies (`shellcheck ccbox init-firewall.sh ccbox-tmux-monitor.sh`).
+There is no application code and no test suite. The deliverables are a container image and bash launcher scripts. Verification means building the image and smoke-testing inside it; `shellcheck` is the only linter that applies (`shellcheck ccbox ccbox-bwrap init-firewall.sh ccbox-tmux-monitor.sh`).
 
 ## Commands
 
@@ -20,8 +20,10 @@ There is no application code and no test suite. The deliverables are a container
 ./ccbox --no-clipboard             # Disable clipboard/display mounts
 ./ccbox --no-github                # Skip GitHub token injection
 ./ccbox --list-sessions            # List running containers for this project
+./ccbox --persist-config           # Mount ~/.claude.json rw (default: ephemeral copy)
 ./ccbox -- --version               # Pass args through to claude
 DEBUG=1 ./ccbox                    # Print the full podman run command
+./ccbox-bwrap                      # No container: bubblewrap sandbox on the host
 ```
 
 Smoke test after a rebuild (from TECH_CHOICES.md): `claude --version`, `llm --version`, `agentsview --help`, `shot-scraper shot https://example.com` inside the container.
@@ -30,7 +32,7 @@ Claude Code version resolution: `--claude-version` flag > `CLAUDE_VERSION` file 
 
 ## Architecture
 
-Two components:
+Three components:
 
 ### `ccbox` — host launcher (single bash script)
 
@@ -42,6 +44,11 @@ Everything host-side lives here: argument parsing, image pull/build, and assembl
 - **GitHub auth**: token auto-detected from host `gh auth token` and injected as `GH_TOKEN`/`GITHUB_TOKEN` env vars (no files mounted). The image's git credential helper reads `$GH_TOKEN`.
 - **npm global mount**: host prefix from `npm config get prefix` mounted read-only at `/home/claude/.npm-global`; system prefixes (`/usr`, `/usr/local`) are refused.
 - **Launch command**: plain `claude` normally; wrapped in `tmux new-session` for `--with-tmux` (plus `ccbox-tmux-monitor.sh`, which kills orphaned teammate panes); prefixed with `sudo init-firewall.sh &&` when the firewall is on.
+- **Ephemeral config**: `~/.claude.json` is mounted as a throwaway `mktemp` copy by default (agent writes never reach the host file); `--persist-config` restores the rw mount. Because cleanup must run after podman exits, the script ends with `podman run … || STATUS=$?` rather than `exec`.
+
+### `ccbox-bwrap` — host bubblewrap sandbox (no container)
+
+Standalone script (see ADR-002 in TECH_CHOICES.md; adapted from blog.senko.net/sandboxing-ai-agents-in-linux). Runs the *host's* `claude` in a bwrap jail: `/usr` + selected `/etc` read-only (`--ro-bind-try` skips missing paths; `/bin` etc. are merged-usr `--symlink`s), rw only for `~/.claude`, `~/.cache`, `$PWD`; `~/.claude.json` injected via fd (`--file 3`) so it's always ephemeral. Launches `claude --dangerously-skip-permissions` by default — the sandbox is the boundary (`--no-skip-permissions` opts out). Shares the host network: no firewall in this mode. GitHub token injection mirrors `ccbox` (env vars from `gh auth token`).
 
 ### `Dockerfile` — the image
 

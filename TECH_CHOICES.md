@@ -135,3 +135,64 @@ adding that provider's API domain to `firewall-domains.txt` yourself.
 1. [x] Fork `guimou/ccbox` → `abdelhousni/ccbox-ubuntu`, push `feat/ubuntu-base`.
 2. [ ] Local build + smoke test: `./ccbox --build`, then `claude --version`, `llm --version`, `agentsview --help`, `shot-scraper shot https://example.com`.
 3. [ ] Verify firewall still initializes (iptables/ipset paths unchanged on Ubuntu).
+
+---
+
+# ADR-002: bubblewrap sandbox mode and ephemeral Claude config
+
+**Status:** Proposed
+**Date:** 2026-07-06
+**Deciders:** Abdellatif (fork owner)
+**Reference:** [Sandboxing AI agents on Linux](https://blog.senko.net/sandboxing-ai-agents-in-linux) (Senko Rašić)
+
+## Context
+
+The Podman container is a heavyweight boundary: image pull/build, its own toolchain,
+per-project data plumbing. The referenced article shows a complementary model — run the
+*host's* Claude Code inside a bubblewrap jail (mount + UTS namespaces): read-only system,
+read-write only for `~/.claude`, `~/.cache`, and the project, and an ephemeral
+`~/.claude.json` injected via file descriptor. Sandbox-as-boundary also justifies
+`--dangerously-skip-permissions`, removing prompt friction.
+
+## Decisions
+
+### 1. New `ccbox-bwrap` launcher (host sandbox, no container)
+
+Faithful to the article's mount model, with these adaptations:
+
+- **`--ro-bind-try`** instead of hard `--ro-bind` for every optional path — the article's
+  list hardcodes one Debian host; try-binds make the script portable across hosts.
+- **Merged-usr layout**: `--ro-bind /usr` once, then `--symlink usr/bin /bin` (etc.)
+  instead of binding `/bin`, `/lib*` individually (they're symlinks on modern distros).
+- **No hardcoded Node path**: the article binds `/opt/node/node-v22…`; we `--ro-bind-try
+  /opt /opt` and rely on `~/.local` (native Claude install bundles its runtime).
+- **GitHub token parity with `ccbox`**: `gh auth token` exported as `GH_TOKEN`/`GITHUB_TOKEN`
+  env vars (bwrap passes the environment through); `--no-github` opts out.
+- **`--dangerously-skip-permissions` by default**, `--no-skip-permissions` to opt out —
+  the article's core trade: the sandbox, not the prompt, is the boundary.
+- Additions over the article: `--die-with-parent`, `--chdir "$PWD"`,
+  `/etc/passwd`+`/etc/group` ro (NSS lookups), `~/.config/git` (modern git config path).
+
+### 2. Ephemeral `~/.claude.json` in *both* modes
+
+- bwrap mode: the article's fd trick (`exec 3<file` + `--file 3`).
+- Podman mode: no fd injection available, so `ccbox` mounts a `mktemp` **copy** by
+  default; `--persist-config` restores the old read-write mount. Consequence: the final
+  `exec podman run` became `podman run || STATUS=$?` + cleanup + `exit $STATUS`.
+
+## Trade-offs
+
+- **Not adopted**: per-project `~/.claude` isolation in bwrap mode — it would duplicate
+  ~100 lines of `ccbox` plumbing; bwrap mode is the "quick" mode, the container is the
+  isolated one.
+- **Weaker than the container**: shared network (no firewall), shared `~/.claude`
+  (credentials readable), host tool versions visible. Documented in README.
+- **`~/.local` is read-only** in the sandbox → `claude` cannot self-update inside it
+  (matches the article; update on the host instead).
+
+## Consequences
+
+- Easier: instant sessions, no image lifecycle, host config immune to agent writes.
+- Harder: intentional `~/.claude.json` changes now need `--persist-config` (Podman) or a
+  host-side edit (bwrap).
+- Revisit: seccomp/landlock layering; per-project isolation for bwrap mode if it gets real use.

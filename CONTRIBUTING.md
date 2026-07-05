@@ -37,7 +37,8 @@ echo "example.com" >> firewall-domains.txt
 
 | File | Description |
 |------|-------------|
-| `ccbox` | Host launch script |
+| `ccbox` | Host launch script (Podman container) |
+| `ccbox-bwrap` | Host launch script (bubblewrap sandbox, no container) |
 | `Dockerfile` | Container image definition (Ubuntu 26.04 base) |
 | `CLAUDE_VERSION` | Claude Code version for builds |
 | `os-packages.txt` | apt packages to install |

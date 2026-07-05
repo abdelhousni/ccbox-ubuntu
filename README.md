@@ -81,6 +81,21 @@ You can run multiple sessions simultaneously in the same project directory. Each
 
 The container image is automatically pulled from `ghcr.io/abdelhousni/ccbox-ubuntu` on first run.
 
+### Bubblewrap mode (no container)
+
+`ccbox-bwrap` runs Claude Code **directly on the host** inside a [bubblewrap](https://github.com/containers/bubblewrap) sandbox — a lightweight alternative to the Podman container, adapted from [Senko Rašić's sandboxing write-up](https://blog.senko.net/sandboxing-ai-agents-in-linux). No image to pull or build, instant startup, and the host toolchain is used as-is (requires `claude` installed on the host).
+
+```bash
+sudo apt install bubblewrap            # one-time host dependency
+./ccbox-bwrap                          # sandbox claude in the current directory
+./ccbox-bwrap --no-skip-permissions    # keep Claude's permission prompts
+./ccbox-bwrap -- --version             # pass args through to claude
+```
+
+The sandbox gets read-only system directories, read-write access to only `~/.claude`, `~/.cache`, and the current project directory, and an **ephemeral** `~/.claude.json` (injected via file descriptor — in-sandbox writes never reach the host file). Because the sandbox is the safety boundary, claude runs with `--dangerously-skip-permissions` by default.
+
+Compared to the container: no per-project data isolation, no network firewall, and the agent sees your host tool versions. Use `./ccbox` (optionally `--with-firewall`) when you want stronger separation.
+
 ## What's Included
 
 The container includes common development tools that Claude Code can use directly or through skills and hooks.
@@ -109,6 +124,16 @@ echo "your-package" >> os-packages.txt
 ```
 
 ## Configuration
+
+### Ephemeral ~/.claude.json
+
+By default both launchers give the agent a **throwaway copy** of `~/.claude.json`, so a session can never permanently modify your host Claude config. If you want in-session changes (onboarding state, MCP servers, project trust) to persist, opt out in container mode:
+
+```bash
+ccbox --persist-config
+```
+
+(`ccbox-bwrap` is always ephemeral — edit `~/.claude.json` on the host directly.)
 
 ### Vertex AI
 
