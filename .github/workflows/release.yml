@@ -95,7 +95,7 @@ jobs:
           PREV_TAG=$(git tag --list 'v*' --sort=-version:refname | head -1)
 
           # Build release notes with PR-style content
-          NOTES="Container image: \`quay.io/guimou/ccbox:${IMAGE_TAG}\`"
+          NOTES="Container image: \`ghcr.io/abdelhousni/ccbox-ubuntu:${IMAGE_TAG}\`"
           NOTES="${NOTES}"$'\n\n'"## Changes"$'\n'
           if [ -n "$PREV_TAG" ]; then
             NOTES="${NOTES}$(git log "${PREV_TAG}..HEAD" --pretty=format:'- %s (%h)' --reverse)"

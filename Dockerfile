@@ -6,6 +6,7 @@ FROM docker.io/library/ubuntu:26.04
 
 LABEL maintainer="abdelhousni"
 LABEL description="Containerized Claude Code development environment (Ubuntu base)"
+LABEL org.opencontainers.image.source="https://github.com/abdelhousni/ccbox-ubuntu"
 
 ARG TZ=UTC
 ENV TZ=${TZ} \
